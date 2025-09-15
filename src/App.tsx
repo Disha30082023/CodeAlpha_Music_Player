@@ -1,181 +1,145 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useLocalStorage } from './hooks/useLocalStorage';
+import { Song, Playlist, PlayerState } from './types';
+import FileUpload from './components/FileUpload';
+import SongList from './components/SongList';
+import PlaylistManager from './components/PlaylistManager';
+import MusicPlayer from './components/MusicPlayer';
 import './App.css';
 
-interface Song {
-  id: string;
-  title: string;
-  artist: string;
-  genre: string;
-  src: string;
-}
-
-interface Playlist {
-  id: string;
-  name: string;
-  songIds: string[];
-}
-
 function App() {
-  const [songs, setSongs] = useState<Song[]>([]);
-  const [playlists, setPlaylists] = useState<Playlist[]>([]);
-  const [currentSongIndex, setCurrentSongIndex] = useState(-1);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [volume, setVolume] = useState(0.8);
-  const [progress, setProgress] = useState(0);
+  const [songs, setSongs] = useLocalStorage<Song[]>('songs', []);
+  const [playlists, setPlaylists] = useLocalStorage<Playlist[]>('playlists', []);
+  const [darkMode, setDarkMode] = useLocalStorage('darkMode', false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [darkMode, setDarkMode] = useState(false);
-  const [showPlaylistModal, setShowPlaylistModal] = useState(false);
-  const [newPlaylistName, setNewPlaylistName] = useState('');
-  const [currentPlaylistId, setCurrentPlaylistId] = useState<string | null>(null);
   const [filterBy, setFilterBy] = useState<'all' | 'genre' | 'artist'>('all');
   const [filterValue, setFilterValue] = useState('');
+  const [currentPlaylistId, setCurrentPlaylistId] = useState<string | null>(null);
+  const [playerState, setPlayerState] = useState<PlayerState>({
+    currentSongIndex: -1,
+    isPlaying: false,
+    volume: 0.8,
+    progress: 0,
+    currentTime: 0,
+    duration: 0
+  });
 
-  const audioRef = useRef<HTMLAudioElement>(null);
-
-  // Helper functions
-  const createId = () => Math.random().toString(36).substr(2, 9);
-
-  const formatTime = (seconds: number): string => {
-    if (isNaN(seconds)) return '0:00';
-    const m = Math.floor(seconds / 60);
-    const s = Math.floor(seconds % 60);
-    return `${m}:${s < 10 ? '0' : ''}${s}`;
-  };
-
-  // Load from localStorage
+  // Apply dark mode class to body
   useEffect(() => {
-    const savedSongs = localStorage.getItem('songs');
-    const savedPlaylists = localStorage.getItem('playlists');
-    const savedDarkMode = localStorage.getItem('darkMode');
-    const savedVolume = localStorage.getItem('volume');
+    if (darkMode) {
+      document.body.classList.add('dark');
+    } else {
+      document.body.classList.remove('dark');
+    }
+  }, [darkMode]);
 
-    if (savedSongs) setSongs(JSON.parse(savedSongs));
-    if (savedPlaylists) setPlaylists(JSON.parse(savedPlaylists));
-    if (savedDarkMode) setDarkMode(savedDarkMode === 'true');
-    if (savedVolume) setVolume(parseFloat(savedVolume));
-  }, []);
-
-  // Save to localStorage
-  useEffect(() => {
-    localStorage.setItem('songs', JSON.stringify(songs));
-    localStorage.setItem('playlists', JSON.stringify(playlists));
-    localStorage.setItem('darkMode', darkMode.toString());
-    localStorage.setItem('volume', volume.toString());
-  }, [songs, playlists, darkMode, volume]);
-
-  // Audio controls
-  const playSong = (index: number) => {
-    setCurrentSongIndex(index);
-    setIsPlaying(true);
-  };
-
-  const togglePlayPause = () => {
-    setIsPlaying(!isPlaying);
-  };
-
-  const playNext = () => {
-    if (songs.length === 0) return;
-    const nextIndex = (currentSongIndex + 1) % songs.length;
-    setCurrentSongIndex(nextIndex);
-  };
-
-  const playPrev = () => {
-    if (songs.length === 0) return;
-    const prevIndex = (currentSongIndex - 1 + songs.length) % songs.length;
-    setCurrentSongIndex(prevIndex);
-  };
-
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files;
-    if (!files) return;
-
-    const newSongs: Song[] = [];
-    Array.from(files).forEach(file => {
-      if (file.type.startsWith('audio/')) {
-        const filename = file.name.replace(/\.[^/.]+$/, "");
-        const parts = filename.split('-');
-        
-        newSongs.push({
-          id: createId(),
-          title: parts[0]?.trim() || 'Unknown Title',
-          artist: parts[1]?.trim() || 'Unknown Artist',
-          genre: parts[2]?.trim() || 'Unknown Genre',
-          src: URL.createObjectURL(file)
-        });
-      }
-    });
-
+  const handleFilesUpload = (newSongs: Song[]) => {
     setSongs(prev => [...prev, ...newSongs]);
-    event.target.value = '';
   };
 
-  const createPlaylist = () => {
-    if (!newPlaylistName.trim()) return;
-    
+  const handlePlaySong = (index: number) => {
+    setPlayerState(prev => ({
+      ...prev,
+      currentSongIndex: index,
+      isPlaying: true
+    }));
+  };
+
+  const handlePlayPause = () => {
+    setPlayerState(prev => ({
+      ...prev,
+      isPlaying: !prev.isPlaying
+    }));
+  };
+
+  const handleNext = () => {
+    if (songs.length === 0) return;
+    setPlayerState(prev => ({
+      ...prev,
+      currentSongIndex: (prev.currentSongIndex + 1) % songs.length,
+      isPlaying: true
+    }));
+  };
+
+  const handlePrevious = () => {
+    if (songs.length === 0) return;
+    setPlayerState(prev => ({
+      ...prev,
+      currentSongIndex: (prev.currentSongIndex - 1 + songs.length) % songs.length,
+      isPlaying: true
+    }));
+  };
+
+  const handleVolumeChange = (volume: number) => {
+    setPlayerState(prev => ({ ...prev, volume }));
+  };
+
+  const handleSeek = (progress: number) => {
+    setPlayerState(prev => ({ ...prev, progress }));
+  };
+
+  const handleTimeUpdate = (currentTime: number, duration: number) => {
+    setPlayerState(prev => ({
+      ...prev,
+      currentTime,
+      duration,
+      progress: duration > 0 ? (currentTime / duration) * 100 : 0
+    }));
+  };
+
+  const handlePlaylistCreate = (name: string) => {
     const newPlaylist: Playlist = {
-      id: createId(),
-      name: newPlaylistName.trim(),
+      id: Math.random().toString(36).substr(2, 9),
+      name,
       songIds: []
     };
-    
     setPlaylists(prev => [...prev, newPlaylist]);
-    setNewPlaylistName('');
-    setShowPlaylistModal(false);
   };
 
-  const addToPlaylist = (playlistId: string, songId: string) => {
-    setPlaylists(prev => prev.map(playlist => 
+  const handlePlaylistDelete = (playlistId: string) => {
+    setPlaylists(prev => prev.filter(p => p.id !== playlistId));
+    if (currentPlaylistId === playlistId) {
+      setCurrentPlaylistId(null);
+    }
+  };
+
+  const handleAddToPlaylist = (playlistId: string, songId: string) => {
+    setPlaylists(prev => prev.map(playlist =>
       playlist.id === playlistId && !playlist.songIds.includes(songId)
         ? { ...playlist, songIds: [...playlist.songIds, songId] }
         : playlist
     ));
   };
 
-  const removeFromPlaylist = (playlistId: string, songId: string) => {
-    setPlaylists(prev => prev.map(playlist => 
+  const handleRemoveFromPlaylist = (playlistId: string, songId: string) => {
+    setPlaylists(prev => prev.map(playlist =>
       playlist.id === playlistId
         ? { ...playlist, songIds: playlist.songIds.filter(id => id !== songId) }
         : playlist
     ));
   };
 
-  const filteredSongs = songs.filter(song => {
-    const matchesSearch = song.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                         song.artist.toLowerCase().includes(searchQuery.toLowerCase());
-    
-    let matchesFilter = true;
-    if (filterBy === 'genre' && filterValue) {
-      matchesFilter = song.genre.toLowerCase().includes(filterValue.toLowerCase());
-    } else if (filterBy === 'artist' && filterValue) {
-      matchesFilter = song.artist.toLowerCase().includes(filterValue.toLowerCase());
-    }
-    
-    return matchesSearch && matchesFilter;
-  });
-
-  const currentSong = songs[currentSongIndex];
+  const filteredSongs = currentPlaylistId
+    ? songs.filter(song => {
+        const playlist = playlists.find(p => p.id === currentPlaylistId);
+        return playlist?.songIds.includes(song.id);
+      })
+    : songs;
 
   return (
-    <div className={`app ${darkMode ? 'dark' : ''}`}>
+    <div className="app">
       <header>
         <h1>Modern Music Player</h1>
-        <button onClick={() => setDarkMode(!darkMode)} className="theme-toggle">
+        <button
+          onClick={() => setDarkMode(prev => !prev)}
+          className="theme-toggle"
+          aria-label="Toggle dark mode"
+        >
           {darkMode ? '☀️' : '🌙'}
         </button>
       </header>
 
-      <section className="upload-section">
-        <label htmlFor="file-upload" className="upload-label">
-          Upload Music Files
-        </label>
-        <input
-          type="file"
-          id="file-upload"
-          accept="audio/*"
-          multiple
-          onChange={handleFileUpload}
-        />
-      </section>
+      <FileUpload onFilesUpload={handleFilesUpload} />
 
       <section className="search-filter">
         <input
@@ -204,139 +168,39 @@ function App() {
         />
       </section>
 
-      <section className="playlist-section">
-        <div className="playlist-header">
-          <h2>Playlists</h2>
-          <button onClick={() => setShowPlaylistModal(true)}>+ New Playlist</button>
-        </div>
-        <ul>
-          {playlists.map(playlist => (
-            <li
-              key={playlist.id}
-              className={currentPlaylistId === playlist.id ? 'active' : ''}
-              onClick={() => setCurrentPlaylistId(
-                currentPlaylistId === playlist.id ? null : playlist.id
-              )}
-            >
-              {playlist.name}
-            </li>
-          ))}
-        </ul>
-      </section>
+      <PlaylistManager
+        playlists={playlists}
+        currentPlaylistId={currentPlaylistId}
+        onPlaylistSelect={setCurrentPlaylistId}
+        onPlaylistCreate={handlePlaylistCreate}
+        onPlaylistDelete={handlePlaylistDelete}
+      />
 
-      <section className="music-list-section">
-        <h2>Music Library</h2>
-        <ul>
-          {filteredSongs.map((song, index) => (
-            <li key={song.id} onClick={() => playSong(index)}>
-              <div className="song-info">
-                <div className="song-title">{song.title}</div>
-                <div className="song-meta">{song.artist} • {song.genre}</div>
-              </div>
-              {playlists.length > 0 && (
-                <select
-                  onChange={(e) => addToPlaylist(e.target.value, song.id)}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <option value="">Add to playlist...</option>
-                  {playlists.map(playlist => (
-                    <option key={playlist.id} value={playlist.id}>
-                      {playlist.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
+      <SongList
+        songs={filteredSongs}
+        playlists={playlists}
+        currentPlaylistId={currentPlaylistId}
+        onPlaySong={handlePlaySong}
+        onAddToPlaylist={handleAddToPlaylist}
+        onRemoveFromPlaylist={handleRemoveFromPlaylist}
+        searchQuery={searchQuery}
+        filterBy={filterBy}
+        filterValue={filterValue}
+      />
 
-      <section className="player-section">
-        <div className="player-info">
-          <div className="current-title">
-            {currentSong?.title || 'No song selected'}
-          </div>
-          <div className="current-artist">
-            {currentSong?.artist}
-          </div>
-        </div>
-        
-        <audio
-          ref={audioRef}
-          src={currentSong?.src}
-          onTimeUpdate={(e) => setProgress((e.currentTarget.currentTime / e.currentTarget.duration) * 100)}
-          onEnded={playNext}
-        />
-        
-        <div className="controls">
-          <button onClick={playPrev}>⏮️</button>
-          <button onClick={togglePlayPause}>
-            {isPlaying ? '⏸️' : '▶️'}
-          </button>
-          <button onClick={playNext}>⏭️</button>
-        </div>
-        
-        <input
-          type="range"
-          min="0"
-          max="100"
-          value={progress}
-          onChange={(e) => {
-            const newProgress = parseInt(e.target.value);
-            setProgress(newProgress);
-            if (audioRef.current) {
-              audioRef.current.currentTime = (newProgress / 100) * audioRef.current.duration;
-            }
-          }}
-        />
-        
-        <div className="time-info">
-          <span>
-            {audioRef.current ? formatTime(audioRef.current.currentTime) : '0:00'}
-          </span>
-          {' / '}
-          <span>
-            {audioRef.current ? formatTime(audioRef.current.duration) : '0:00'}
-          </span>
-        </div>
-        
-        <div className="volume-control">
-          <label>Volume</label>
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.01"
-            value={volume}
-            onChange={(e) => {
-              const newVolume = parseFloat(e.target.value);
-              setVolume(newVolume);
-              if (audioRef.current) {
-                audioRef.current.volume = newVolume;
-              }
-            }}
-          />
-        </div>
-      </section>
-
-      {showPlaylistModal && (
-        <div className="modal">
-          <div className="modal-content">
-            <h3>Create New Playlist</h3>
-            <input
-              type="text"
-              placeholder="Playlist name"
-              value={newPlaylistName}
-              onChange={(e) => setNewPlaylistName(e.target.value)}
-              onKeyPress={(e) => e.key === 'Enter' && createPlaylist()}
-            />
-            <div className="modal-buttons">
-              <button onClick={createPlaylist}>Create</button>
-              <button onClick={() => setShowPlaylistModal(false)}>Cancel</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <MusicPlayer
+        songs={filteredSongs}
+        currentSongIndex={playerState.currentSongIndex}
+        isPlaying={playerState.isPlaying}
+        volume={playerState.volume}
+        progress={playerState.progress}
+        onPlayPause={handlePlayPause}
+        onNext={handleNext}
+        onPrevious={handlePrevious}
+        onVolumeChange={handleVolumeChange}
+        onSeek={handleSeek}
+        onTimeUpdate={handleTimeUpdate}
+      />
     </div>
   );
 }

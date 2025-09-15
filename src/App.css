@@ -13,6 +13,11 @@ body {
   line-height: 1.6;
 }
 
+body.dark {
+  background-color: #121212;
+  color: #eee;
+}
+
 h1, h2, h3 {
   margin: 0;
   padding: 0.5rem 0;
@@ -42,12 +47,6 @@ input, select {
 input:focus, select:focus {
   outline: none;
   border-color: #007bff;
-}
-
-/* Dark mode */
-body.dark {
-  background-color: #121212;
-  color: #eee;
 }
 
 body.dark input, 
